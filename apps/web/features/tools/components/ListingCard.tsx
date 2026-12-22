@@ -12,7 +12,7 @@ export function ListingCard({ tool }: { tool: Doc<"tools"> }) {
   return (
     <ToolCard tool={tool}>
       <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={() => setEditing(true)}>Edit</Button>
+        <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
         <ConfirmButton variant="danger" disabled={busy || !tool.available} className="disabled:pointer-events-none" title="Delete this tool?"
           message={`"${tool.name}" will be removed from the board. Pending requests will be declined.`}
           onConfirm={() => run({ toolId: tool._id })}>Delete</ConfirmButton>

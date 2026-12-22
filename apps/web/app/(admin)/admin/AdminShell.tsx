@@ -14,7 +14,7 @@ const links = [
 ];
 
 const item =
-  "flex h-11 shrink-0 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium text-admin-muted hover:bg-admin-hover hover:text-admin-ink aria-[current=page]:bg-admin-hover aria-[current=page]:text-admin-ink lg:h-7";
+  "flex h-7 shrink-0 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium text-admin-muted hover:bg-admin-hover hover:text-admin-ink aria-[current=page]:bg-admin-hover aria-[current=page]:text-admin-ink pointer-coarse:h-11";
 
 function Icon({ d }: { d: string }) {
   return (
@@ -56,7 +56,7 @@ function Area({ children }: { children: React.ReactNode }) {
         </Link>
       </aside>
       <div className="min-w-0">
-        <header className="flex h-14 items-center justify-between border-b border-admin-line bg-white px-4 lg:sticky lg:top-0 lg:z-10">
+        <header className="flex h-14 items-center justify-between border-b border-admin-line bg-white px-4 sticky top-0 z-10">
           <h1 className="font-display text-lg text-ink">{current?.[1]}</h1>
           <UserButton />
         </header>

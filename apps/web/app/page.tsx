@@ -13,7 +13,7 @@ const steps = [
 export default function Home() {
   return (
     <div className="mx-auto max-w-6xl px-5">
-      <header className="flex items-center justify-between py-5">
+      <header className="sticky top-0 z-10 flex items-center justify-between bg-paper py-5">
         <Logo />
         <Suspense>
           <Show when="signed-in"><UserButton /></Show>

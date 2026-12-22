@@ -51,11 +51,20 @@ summary {
   border-color: var(--color-forest);
 }
 
+:is(input, textarea)[aria-invalid="true"]:focus-visible {
+  border-color: var(--color-danger);
+}
+
 /* Workshop pegboard: tools hang on it, lent tools leave only their outline. */
 @utility pegboard {
   background-color: var(--color-board);
   background-image: radial-gradient(circle, var(--color-peg) 2.5px, transparent 3px);
   background-size: 24px 24px;
+}
+
+/* Keyboard focus never lands behind the fixed header. */
+html {
+  scroll-padding-top: 8rem;
 }
 
 /* The page behind an open dialog does not scroll. */

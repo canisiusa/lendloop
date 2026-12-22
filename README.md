@@ -6,7 +6,7 @@ A neighborhood tool-lending board: Next.js (App Router), Clerk, Convex, n8n, Typ
 
 ## Local setup
 
-Requirements: Node.js 22+, Docker (Docker Desktop or Colima), a free Clerk account. A Convex account is not needed. With Colima, clone under your home folder so that the workflow files are visible to the container.
+Requirements: Node.js 22+, Docker, a free Clerk account. A Convex account is not needed.
 
 **1. Clerk**
 
@@ -100,7 +100,7 @@ Browser → Next.js + Clerk → Convex ──signed webhook──→ n8n
 | Path | Role |
 |---|---|
 | `apps/web/app/` | thin routes |
-| `apps/web/features/` | one folder per domain (auth, tools, loans, admin), each with `pages/`, `components/`, `hooks/` and a public `index.ts` |
+| `apps/web/features/` | one folder per domain (auth, tools, loans, admin), each with `pages/`, `components/`, `hooks/`, a `schema.ts` when it has a form (Zod with React Hook Form; the backend checks everything again) and a public `index.ts` |
 | `apps/web/shared/` | code used by several features: `components/ui/` (one component per file), `hooks/`, `lib/` |
 | `apps/backend/convex/modules/<name>/controller.ts` | everything the browser can call: checks the input and who is calling, then returns `{ data }` |
 | `apps/backend/convex/modules/<name>/service.ts` | business rules and database access |

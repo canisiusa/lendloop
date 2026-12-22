@@ -1,7 +1,7 @@
 import { api } from "@lendloop/backend/api";
 import type { Id } from "@lendloop/backend/dataModel";
 import { useAction } from "@/shared/hooks/useAction";
-import type { ToolValues } from "../types";
+import type { ToolValues } from "../schema";
 
 // Creates a listing, or updates it when there is a toolId.
 export function useSaveTool(toolId?: Id<"tools">) {

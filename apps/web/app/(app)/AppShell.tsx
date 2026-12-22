@@ -17,7 +17,7 @@ function Header() {
   const me = useMe();
   const path = usePathname();
   return (
-    <header className="border-b border-line bg-white">
+    <header className="sticky top-0 z-10 border-b border-line bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3">
         <Logo />
         <nav aria-label="Main" className="order-last -mx-5 flex w-[calc(100%+2.5rem)] gap-1 overflow-x-auto px-5 py-1 lg:order-none lg:mx-0 lg:w-auto lg:px-0">
