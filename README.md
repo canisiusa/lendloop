@@ -141,6 +141,8 @@ Every route uses the same shapes:
 - The SMTP settings in `n8n/credentials/smtp.json` hold no secret: Mailpit needs no login. A real account must be entered in n8n, never in this file.
 - Secrets are only in environment variables, never in code or workflow JSON. Code nodes are allowed to read the environment (`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`), which is acceptable only because this n8n instance runs trusted workflows.
 - n8n and Mailpit listen on localhost only.
+- A person has one waiting request per tool and five in total, and a tool has 50 at most: each request sends an e-mail.
+- The site cannot be framed by another site, and sends `nosniff` and a referrer policy.
 
 ## Data minimization
 
@@ -158,5 +160,5 @@ Every route uses the same shapes:
 - **Time zones:** "today" is UTC. Store a time zone per neighborhood.
 - **Privacy:** retention period, account deletion and data export, audit log for admin actions.
 - **End-to-end tests:** a Playwright run of the main journey with two accounts (list a tool, request it, approve, mark returned), before going live. Today the automated tests cover the backend only.
-- **Abuse:** a limit on loan requests per person, because each one sends a message to a neighbor.
+- **Abuse:** a rate limit per account and a limit on listings. Today only waiting requests are capped, and one person can open several accounts.
 - **Delivery pipeline:** CI running tests, type check and build; separate Clerk, Convex and n8n environments.

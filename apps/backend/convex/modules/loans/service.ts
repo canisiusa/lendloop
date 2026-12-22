@@ -8,6 +8,13 @@ import { getLiveTool } from "../tools/service";
 
 type User = Doc<"users">;
 
+// Every request sends an e-mail, and removing a tool declines all its requests in one transaction.
+export const MAX_PENDING_PER_BORROWER = 5;
+export const MAX_PENDING_PER_TOOL = 50;
+
+// shortcut: "today" is UTC, store a timezone per user if the board goes beyond one area
+const todayUtc = () => new Date(Date.now()).toISOString().slice(0, 10);
+
 function isDate(value: string) {
   const time = Date.parse(`${value}T00:00:00Z`);
   // Round trip rejects impossible dates such as 2027-02-30.
@@ -23,6 +30,25 @@ async function assertNoOverlap(ctx: QueryCtx, toolId: Id<"tools">, start: string
   if (approved.some((l) => start <= l.endDate && l.startDate <= end)) {
     throw await appError(ctx, "TOOL_ALREADY_BOOKED");
   }
+}
+
+// A request nobody answered before its end date no longer counts against its borrower.
+// It still counts against the tool, so removing it stays within one transaction.
+async function assertCanAsk(ctx: QueryCtx, borrowerId: Id<"users">, toolId: Id<"tools">) {
+  const today = todayUtc();
+  const mine = (
+    await ctx.db
+      .query("loans")
+      .withIndex("by_borrower_and_status", (q) => q.eq("borrowerId", borrowerId).eq("status", "pending"))
+      .collect()
+  ).filter((l) => l.endDate >= today);
+  if (mine.some((l) => l.toolId === toolId)) throw await appError(ctx, "LOAN_ALREADY_PENDING");
+  if (mine.length >= MAX_PENDING_PER_BORROWER) throw await appError(ctx, "TOO_MANY_PENDING_REQUESTS");
+  const waiting = await ctx.db
+    .query("loans")
+    .withIndex("by_tool_and_status", (q) => q.eq("toolId", toolId).eq("status", "pending"))
+    .take(MAX_PENDING_PER_TOOL);
+  if (waiting.length === MAX_PENDING_PER_TOOL) throw await appError(ctx, "TOOL_REQUESTS_FULL");
 }
 
 // Someone else's loan looks the same as a missing one.
@@ -91,13 +117,13 @@ export async function request(
 ) {
   const tool = await getLiveTool(ctx, toolId);
   if (tool.ownerId === user._id) throw await appError(ctx, "CANNOT_BORROW_OWN_TOOL");
-  // shortcut: "today" is UTC, store a timezone per user if the board goes beyond one area
-  const today = new Date(Date.now()).toISOString().slice(0, 10);
+  const today = todayUtc();
   const invalid: FieldErrors = {};
   if (!isDate(startDate) || startDate < today) invalid.startDate = "LOAN_DATES_INVALID";
   if (!isDate(endDate) || endDate < startDate) invalid.endDate = "LOAN_DATES_INVALID";
   await assertValid(ctx, invalid);
   await assertNoOverlap(ctx, toolId, startDate, endDate);
+  await assertCanAsk(ctx, user._id, toolId);
   const loanId = await ctx.db.insert("loans", {
     toolId,
     ownerId: tool.ownerId,
@@ -114,6 +140,7 @@ export async function decide(ctx: MutationCtx, user: User, loanId: Id<"loans">, 
   const loan = await getOwnedLoan(ctx, user, loanId);
   if (loan.status !== "pending") throw await appError(ctx, "LOAN_ALREADY_DECIDED");
   if (approve) {
+    if (loan.endDate < todayUtc()) throw await appError(ctx, "LOAN_EXPIRED");
     await assertNoOverlap(ctx, loan.toolId, loan.startDate, loan.endDate);
     await ctx.db.patch("tools", loan.toolId, { available: false });
   }

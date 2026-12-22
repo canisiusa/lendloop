@@ -205,3 +205,38 @@ test("only an admin changes roles, never their own", async () => {
   await admin.as.mutation(setRole, { userId: stranger.id, role: "user" });
   await expect(stranger.as.query(list, first)).rejects.toThrow("ADMIN_ONLY");
 });
+
+test("pending requests are limited per tool and per person", async () => {
+  const { t, owner, borrower, stranger, request } = await setup();
+  await request();
+  await expect(request(5, 6)).rejects.toThrow("LOAN_ALREADY_PENDING");
+
+  const askFor = async (name: string) => {
+    const id = (await owner.as.mutation(api.modules.tools.controller.create, { ...drill, name })).data._id;
+    return borrower.as.mutation(api.modules.loans.controller.request, { toolId: id, startDate: day(1), endDate: day(2) });
+  };
+  for (const name of ["2", "3", "4", "5"]) await askFor(name);
+  await expect(askFor("6")).rejects.toThrow("TOO_MANY_PENDING_REQUESTS");
+
+  await t.run(async (ctx) => {
+    const { _id, _creationTime, ...copy } = (await ctx.db.query("loans").first())!;
+    for (let i = 0; i < 49; i++) await ctx.db.insert("loans", copy);
+  });
+  await expect(request(1, 2, stranger)).rejects.toThrow("TOOL_REQUESTS_FULL");
+});
+
+test("a request whose dates have passed can only be declined", async () => {
+  const { t, owner, request } = await setup();
+  const loanId = await request();
+  await t.run((ctx) => ctx.db.patch("loans", loanId, { startDate: day(-3), endDate: day(-1) }));
+  await expect(owner.as.mutation(api.modules.loans.controller.decide, { loanId, approve: true })).rejects.toThrow("LOAN_EXPIRED");
+  await request(); // the old one no longer blocks a new request
+  await owner.as.mutation(api.modules.loans.controller.decide, { loanId, approve: false });
+});
+
+test("a tool name stays on one line", async () => {
+  const { owner } = await setup();
+  await owner.as.mutation(api.modules.tools.controller.create, { ...drill, name: " Saw\r\nBcc:  x " });
+  const mine = await owner.as.query(api.modules.tools.controller.mine, first);
+  expect(mine.page.map((tool) => tool.name)).toContain("Saw Bcc: x");
+});

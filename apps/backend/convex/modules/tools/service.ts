@@ -9,7 +9,8 @@ type User = Doc<"users">;
 type ToolInput = Pick<Doc<"tools">, "name" | "category" | "condition" | "description">;
 
 async function clean(ctx: QueryCtx, input: ToolInput) {
-  const name = input.name.trim();
+  // One line: the name goes into e-mail subjects.
+  const name = input.name.replace(/\s+/g, " ").trim();
   const description = input.description.trim();
   const invalid: FieldErrors = {};
   if (!name || name.length > 80) invalid.name = "TOOL_NAME_INVALID";
