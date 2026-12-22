@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f5f8f1;
+  --color-sage: #e4ecdc;
+  --color-line: #cfdac5;
+  --color-ink: #1d2b22;
+  --color-muted: #55645a;
+  --color-forest: #23462f;
+  --color-ember: #c2470f;
+  --color-danger: #b4232a;
+  --color-danger-soft: #fdeeee;
+  --color-board: #ecd6b2;
+  --color-peg: #cfb283;
+
+  /* Admin area: neutral greys, so data stands out. */
+  --color-admin-line: #e9e9eb;
+  --color-admin-hover: #f4f4f5;
+  --color-admin-ink: #1b1b1f;
+  --color-admin-muted: #63636b;
+}
+
+@theme inline {
+  --font-sans: var(--font-figtree), sans-serif;
+  --font-display: var(--font-young-serif), serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+/* Keyboard navigation only: browsers do not show this on a mouse click. */
+:focus-visible {
+  outline: 2px solid var(--color-forest);
+  outline-offset: 2px;
+}
+
+/* Browsers always show focus on fields, so a darker border is enough there. */
+:is(input, textarea):focus-visible {
+  outline: none;
+  border-color: var(--color-forest);
+}
+
+/* Workshop pegboard: tools hang on it, lent tools leave only their outline. */
+@utility pegboard {
+  background-color: var(--color-board);
+  background-image: radial-gradient(circle, var(--color-peg) 2.5px, transparent 3px);
+  background-size: 24px 24px;
+}
+
+/* The page behind an open dialog does not scroll. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}

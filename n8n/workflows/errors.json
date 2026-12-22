@@ -1,0 +1,96 @@
+{
+  "id": "lendloopErrors01",
+  "name": "LendLoop - errors",
+  "nodes": [
+    {
+      "id": "c1",
+      "name": "On error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c2",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\nconst { workflow, execution } = $input.first().json;\nconst message = String(execution?.error?.message ?? 'unknown error').slice(0, 200);\nconst body = JSON.stringify({ workflow: workflow.name, message });\nconst timestamp = String(Date.now());\nreturn [{ json: { timestamp, body, signature: sign(timestamp, 'errors', body) } }];\n"
+      }
+    },
+    {
+      "id": "c3",
+      "name": "Write to error log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/errors",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "On error": {
+      "main": [
+        [
+          {
+            "node": "Sign report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report": {
+      "main": [
+        [
+          {
+            "node": "Write to error log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Porto-Novo"
+  },
+  "active": false
+}

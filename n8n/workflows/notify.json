@@ -1,0 +1,175 @@
+{
+  "id": "lendloopNotify01",
+  "name": "LendLoop - request notifications",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-notify",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "lendloop-notify"
+    },
+    {
+      "id": "a2",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\nconst { headers } = $input.first().json;\nconst raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst timestamp = String(headers['x-timestamp'] ?? '');\nconst received = Buffer.from(String(headers['x-signature'] ?? ''));\nconst expected = Buffer.from(sign(timestamp, 'notify', raw));\nconst valid =\n  Math.abs(Date.now() - Number(timestamp)) <= 5 * 60 * 1000 &&\n  received.length === expected.length &&\n  crypto.timingSafeEqual(received, expected);\nreturn [{ json: valid ? { valid, event: JSON.parse(raw) } : { valid } }];\n"
+      }
+    },
+    {
+      "id": "a3",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a4",
+      "name": "Send mock email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { event } = $input.first().json;\nif (!event.to) throw new Error(`No e-mail address for ${event.key}`);\n// A retried delivery must not send the same message twice.\nconst memory = $getWorkflowStaticData('global');\nmemory.sent ??= [];\nif (!memory.sent.includes(event.key)) {\n  console.log(`MOCK EMAIL to ${event.to}: [${event.type}] ${event.toolName}, ${event.startDate} to ${event.endDate}`);\n  memory.sent = [...memory.sent, event.key].slice(-500);\n}\nreturn $input.all();\n"
+      }
+    },
+    {
+      "id": "a5",
+      "name": "Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a6",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Send mock email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send mock email": {
+      "main": [
+        [
+          {
+            "node": "Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Porto-Novo",
+    "errorWorkflow": "lendloopErrors01"
+  },
+  "active": false
+}

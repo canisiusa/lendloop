@@ -1,0 +1,17 @@
+{
+  "name": "lendloop",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "cd apps/backend && convex dev --start 'npm run dev --prefix ../web'",
+    "dev:backend": "npm run dev -w @lendloop/backend",
+    "dev:web": "npm run dev -w @lendloop/web",
+    "build": "npm run build -w @lendloop/web",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w @lendloop/backend"
+  }
+}

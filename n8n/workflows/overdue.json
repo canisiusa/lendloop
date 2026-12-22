@@ -1,0 +1,207 @@
+{
+  "id": "lendloopOverdue1",
+  "name": "LendLoop - overdue reminders",
+  "nodes": [
+    {
+      "id": "b1",
+      "name": "Every day at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b2",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\n// Empty on the first batch, then filled by \"More batches?\".\nconst { cursor = null } = $input.first().json;\nconst body = JSON.stringify({ cursor });\nconst timestamp = String(Date.now());\nreturn [{ json: { timestamp, body, signature: sign(timestamp, 'overdue', body) } }];\n"
+      }
+    },
+    {
+      "id": "b3",
+      "name": "Fetch overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/overdue",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "b4",
+      "name": "Send reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\nreturn $input.first().json.page.map(({ loanId, date, to, toolName, endDate }) => {\n  if (to) console.log(`MOCK EMAIL to ${to}: \"${toolName}\" was due back on ${endDate}`);\n  const body = JSON.stringify({ loanId, date, status: to ? 'sent' : 'failed' });\n  const timestamp = String(Date.now());\n  return { json: { timestamp, body, signature: sign(timestamp, 'reminders', body) } };\n});\n"
+      }
+    },
+    {
+      "id": "b5",
+      "name": "Write back status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONVEX_SITE_URL }}/reminders",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "b6",
+      "name": "More batches?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const { isDone, continueCursor } = $input.first().json;\nreturn isDone ? [] : [{ json: { cursor: continueCursor } }];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 08:00": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Fetch overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Send reminders",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "More batches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminders": {
+      "main": [
+        [
+          {
+            "node": "Write back status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More batches?": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Porto-Novo",
+    "errorWorkflow": "lendloopErrors01"
+  },
+  "active": false
+}
