@@ -74,7 +74,7 @@
     },
     {
       "id": "b4",
-      "name": "Send reminders",
+      "name": "Write reminders",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -82,7 +82,47 @@
         0
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\nreturn $input.first().json.page.map(({ loanId, date, to, toolName, endDate }) => {\n  if (to) console.log(`MOCK EMAIL to ${to}: \"${toolName}\" was due back on ${endDate}`);\n  const body = JSON.stringify({ loanId, date, status: to ? 'sent' : 'failed' });\n  const timestamp = String(Date.now());\n  return { json: { timestamp, body, signature: sign(timestamp, 'reminders', body) } };\n});\n"
+        "jsCode": "const format = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });\nreturn $input.first().json.page.map(({ loanId, date, to, toolName, endDate }) => ({\n  json: {\n    to: to ?? '',\n    subject: `Please return the ${toolName}`,\n    title: 'This tool is due back',\n    text: 'The return date has passed. Please bring the tool back to its owner, or let them know when you can.',\n    details: [\n      ['Tool', toolName],\n      ['Due back', format.format(new Date(endDate))],\n    ],\n    button: 'See my requests',\n    path: '/requests',\n    ref: { loanId, date },\n  },\n  pairedItem: 0,\n}));\n"
+      }
+    },
+    {
+      "id": "b7",
+      "name": "Send e-mail",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopEmail01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "b8",
+      "name": "Sign status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst sign = (timestamp, path, body) =>\n  crypto.createHmac('sha256', $env.N8N_WEBHOOK_SECRET).update(`${timestamp}.${path}.${body}`).digest('hex');\n\n// One failed address must not stop the others: its loan is written back as failed.\nreturn $input.all().map(({ json: { loanId, date, error } }) => {\n  const body = JSON.stringify({ loanId, date, status: error ? 'failed' : 'sent' });\n  const timestamp = String(Date.now());\n  return { json: { timestamp, body, signature: sign(timestamp, 'reminders', body) } };\n});\n"
       }
     },
     {
@@ -91,7 +131,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        880,
+        1320,
         0
       ],
       "parameters": {
@@ -163,7 +203,7 @@
       "main": [
         [
           {
-            "node": "Send reminders",
+            "node": "Write reminders",
             "type": "main",
             "index": 0
           },
@@ -175,22 +215,44 @@
         ]
       ]
     },
-    "Send reminders": {
+    "More batches?": {
       "main": [
         [
           {
-            "node": "Write back status",
+            "node": "Sign request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "More batches?": {
+    "Write reminders": {
       "main": [
         [
           {
-            "node": "Sign request",
+            "node": "Send e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send e-mail": {
+      "main": [
+        [
+          {
+            "node": "Sign status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign status": {
+      "main": [
+        [
+          {
+            "node": "Write back status",
             "type": "main",
             "index": 0
           }

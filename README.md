@@ -55,14 +55,15 @@ echo "N8N_WEBHOOK_SECRET=$(openssl rand -hex 32)" > .env
 (cd apps/backend && npx convex env set N8N_WEBHOOK_SECRET "$(cut -d= -f2 ../../.env)")
 (cd apps/backend && npx convex env set N8N_WEBHOOK_URL http://localhost:5678/webhook/lendloop-notify)
 docker compose up -d --wait   # waits until n8n has finished preparing its database
+docker compose exec n8n n8n import:credentials --input=/credentials/smtp.json
 docker compose exec n8n n8n import:workflow --separate --input=/workflows
-for id in lendloopErrors01 lendloopNotify01 lendloopOverdue1; do
+for id in lendloopErrors01 lendloopEmail01 lendloopNotify01 lendloopOverdue1; do
   docker compose exec n8n n8n publish:workflow --id=$id
 done
 docker compose restart n8n   # activates the published workflows
 ```
 
-E-mails are mocked and logged: `docker compose logs -f n8n`. On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the n8n service.
+n8n sends real e-mails over SMTP to Mailpit, a local inbox: read them at http://localhost:8026. Nothing leaves your machine. On Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the n8n service.
 
 **4. Become admin** (sign in once first, then from `apps/backend`)
 
@@ -86,6 +87,7 @@ The admin area is at `/admin`: all loans, tools, users (Trusted Lenders and admi
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex | no |
 | `N8N_WEBHOOK_URL` | Convex | no |
 | `N8N_WEBHOOK_SECRET` | Convex and `.env` (Docker) | yes |
+| `APP_URL` (optional) | `.env` (Docker), links in the e-mails, `http://localhost:3000` by default | no |
 
 ## Architecture
 
@@ -105,7 +107,8 @@ Browser → Next.js + Clerk → Convex ──signed webhook──→ n8n
 | `apps/backend/convex/modules/<name>/internal.ts` | commands the browser can never call (`makeAdmin`, `seed`) |
 | `apps/backend/convex/modules/n8n/`, `http.ts` | outgoing notifications and overdue reminders, signed routes called by n8n |
 | `apps/backend/convex/lib/` | the only identity/role check, and HMAC signing |
-| `n8n/workflows/` | notifications, daily overdue reminders, error reporting to Convex |
+| `n8n/workflows/` | notifications, daily overdue reminders, the shared e-mail template, error reporting to Convex |
+| `n8n/credentials/` | SMTP settings for the local inbox (Mailpit) |
 
 **Notifications.** A loan change and its `events` row are written in one transaction, then a scheduled action calls n8n. Failures are retried after 10 s, 1 min, 5 min and 30 min, then marked `failed` and shown on the loan.
 
@@ -135,8 +138,9 @@ Every route uses the same shapes:
 - Admins can remove any listing, see all loans and mark Trusted Lenders. They cannot edit another user's tool or approve on their behalf.
 - Both directions are signed with HMAC-SHA256 over `timestamp.path.body`, with a 5-minute window and constant-time comparison. The path stops a signature from being reused on another endpoint.
 - Retries are idempotent: event keys on the Convex side, sent keys remembered in n8n.
+- The SMTP settings in `n8n/credentials/smtp.json` hold no secret: Mailpit needs no login. A real account must be entered in n8n, never in this file.
 - Secrets are only in environment variables, never in code or workflow JSON. Code nodes are allowed to read the environment (`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`), which is acceptable only because this n8n instance runs trusted workflows.
-- n8n listens on localhost only.
+- n8n and Mailpit listen on localhost only.
 
 ## Data minimization
 
@@ -148,7 +152,7 @@ Every route uses the same shapes:
 
 ## What I would change for production
 
-- **Delivery:** a real e-mail provider with idempotency keys. Today a reminder can be sent twice if the send succeeds and the write-back fails.
+- **Delivery:** replace Mailpit with a real e-mail provider (change the SMTP credential in n8n, the sender address and `APP_URL`), with idempotency keys. Today a reminder can be sent twice if the send succeeds and the write-back fails.
 - **n8n:** managed or self-hosted behind TLS, a database instead of SQLite, secrets in a secret manager or n8n credentials, block environment access again.
 - **Monitoring:** set up error monitoring and alerts with a dedicated tool (Grafana, Sentry or Datadog) that collects the Convex logs (through a log stream) and n8n failures. Convex keeps its logs for a short time only. It stays outside the admin area, which is for running the board. Today these errors are read by hand in the Convex and n8n dashboards.
 - **Time zones:** "today" is UTC. Store a time zone per neighborhood.

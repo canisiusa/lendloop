@@ -85,11 +85,11 @@ test("rejected calls, bad content and n8n failures are logged", async () => {
   });
   expect((await post("reminders", "{}")).status).toBe(400);
   expect((await post("errors", "not json")).status).toBe(400);
-  expect((await post("errors", JSON.stringify({ workflow: "Reminders", message: "boom" }))).status).toBe(200);
+  expect((await post("errors", JSON.stringify({ workflow: "Reminders", message: "boom for <a.b@example.test>" }))).status).toBe(200);
   expect(logs).toHaveLength(4);
   expect(logs[0]).toBe("/overdue: INVALID_SIGNATURE");
   expect(logs[1]).toBe("/reminders: INVALID_PAYLOAD");
-  expect(logs[3]).toBe("Reminders: boom");
+  expect(logs[3]).toBe("Reminders: boom for <[e-mail]>");
 });
 
 test("a failed delivery is retried and its cause logged", async () => {

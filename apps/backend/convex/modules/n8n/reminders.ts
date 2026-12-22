@@ -55,7 +55,7 @@ export const record = internalMutation({
       log({
         level: "error",
         source: "notifications",
-        message: "Overdue reminder failed: the borrower has no e-mail address",
+        message: "Overdue reminder failed: no e-mail address, or the mail server refused it",
         loanId: id,
       });
     }

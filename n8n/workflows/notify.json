@@ -69,7 +69,7 @@
     },
     {
       "id": "a4",
-      "name": "Send mock email",
+      "name": "Write e-mail",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -77,7 +77,80 @@
         0
       ],
       "parameters": {
-        "jsCode": "const { event } = $input.first().json;\nif (!event.to) throw new Error(`No e-mail address for ${event.key}`);\n// A retried delivery must not send the same message twice.\nconst memory = $getWorkflowStaticData('global');\nmemory.sent ??= [];\nif (!memory.sent.includes(event.key)) {\n  console.log(`MOCK EMAIL to ${event.to}: [${event.type}] ${event.toolName}, ${event.startDate} to ${event.endDate}`);\n  memory.sent = [...memory.sent, event.key].slice(-500);\n}\nreturn $input.all();\n"
+        "jsCode": "const { event } = $input.first().json;\nif (!event.to) throw new Error(`No e-mail address for ${event.key}`);\nconst { toolName } = event;\nconst format = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });\nconst messages = {\n  requested: {\n    subject: `New request for your ${toolName}`,\n    title: 'Someone wants to borrow your tool',\n    text: 'A neighbor sent you a request. Approve it if the dates suit you, or decline it.',\n    button: 'Review the request',\n    path: '/incoming',\n  },\n  approved: {\n    subject: `Your request for the ${toolName} is approved`,\n    title: 'Your request is approved',\n    text: 'The owner agreed to lend you this tool. Remember to bring it back on time.',\n    button: 'See my requests',\n    path: '/requests',\n  },\n  declined: {\n    subject: `Your request for the ${toolName} was declined`,\n    title: 'Your request was declined',\n    text: 'This tool is not available for your dates. You can try other dates or find another tool.',\n    button: 'Browse tools',\n    path: '/tools',\n  },\n  returned: {\n    subject: `${toolName} returned`,\n    title: 'Thanks for bringing it back',\n    text: 'The owner confirmed the return, so this loan is closed.',\n    button: 'Browse tools',\n    path: '/tools',\n  },\n};\nreturn [{\n  json: {\n    ...messages[event.type],\n    to: event.to,\n    details: [\n      ['Tool', toolName],\n      ['Dates', format.formatRange(new Date(event.startDate), new Date(event.endDate))],\n    ],\n    ref: { key: event.key },\n    // A retried delivery must not send the same message twice.\n    alreadySent: ($getWorkflowStaticData('global').sent ?? []).includes(event.key),\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "a7",
+      "name": "Already sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.alreadySent }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8",
+      "name": "Send e-mail",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lendloopEmail01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "a9",
+      "name": "Remember as sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const { key, error } = $input.first().json;\n// Convex sees the failure and tries again later.\nif (error) throw new Error(error);\nconst memory = $getWorkflowStaticData('global');\nmemory.sent = [...(memory.sent ?? []), key].slice(-500);\nreturn $input.all();\n"
       }
     },
     {
@@ -86,7 +159,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        880,
+        1540,
         0
       ],
       "parameters": {
@@ -103,7 +176,7 @@
       "typeVersion": 1.1,
       "position": [
         660,
-        0
+        200
       ],
       "parameters": {
         "respondWith": "noData",
@@ -140,7 +213,7 @@
       "main": [
         [
           {
-            "node": "Send mock email",
+            "node": "Write e-mail",
             "type": "main",
             "index": 0
           }
@@ -154,7 +227,47 @@
         ]
       ]
     },
-    "Send mock email": {
+    "Write e-mail": {
+      "main": [
+        [
+          {
+            "node": "Already sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already sent?": {
+      "main": [
+        [
+          {
+            "node": "Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send e-mail": {
+      "main": [
+        [
+          {
+            "node": "Remember as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember as sent": {
       "main": [
         [
           {
